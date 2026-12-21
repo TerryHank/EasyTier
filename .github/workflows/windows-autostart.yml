@@ -40,6 +40,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: windows-autostart-x64
+          cache-on-failure: true
       - name: Install frontend dependencies
         run: pnpm --filter easytier-gui... install --frozen-lockfile
       - name: Desktop network-state regression tests

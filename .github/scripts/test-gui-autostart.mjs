@@ -114,8 +114,11 @@ try {
   const ids = ['12345678-1234-4234-8234-123456789001', '12345678-1234-4234-8234-123456789002']
   const configs = []
   for (const [index, id] of ids.entries()) {
-    const tomlConfig = 'instance_id = "' + id + '"\nno_tun = true\nlisteners = []\n[network_identity]\nnetwork_name = "autostart-smoke-' + index + '"\nnetwork_secret = ""\n'
-    configs.push(await invoke('generate_network_config', { tomlConfig }))
+    const tomlConfig = 'instance_id = "' + id + '"\nlisteners = []\n[network_identity]\nnetwork_name = "autostart-smoke-' + index + '"\nnetwork_secret = ""\n[flags]\nno_tun = true\n'
+    const config = await invoke('generate_network_config', { tomlConfig })
+    assert.equal(config.instance_id, id)
+    assert.equal(config.no_tun, true)
+    configs.push(config)
   }
   await evaluate('localStorage.setItem("networkList",' + JSON.stringify(JSON.stringify(configs.map(config => ({ config, source: 'user' })))) + ');'
     + 'localStorage.setItem("autoStartInstIds",' + JSON.stringify(JSON.stringify(ids)) + ');'

@@ -81,7 +81,7 @@ async function openModeDialog() {
 }
 
 async function openAutostartDialog() {
-  if (type() === 'windows' && currentMode.value.mode === 'normal') {
+  if (type() === 'windows' && (currentMode.value.mode === 'normal' || desktopAutostartEnabled.value)) {
     await toggleDesktopAutostart()
     return
   }
@@ -511,7 +511,7 @@ const setting_menu_items: Ref<MenuItem[]> = ref([
     visible: () => type() !== 'android',
   },
   {
-    label: () => type() === 'windows' && currentMode.value.mode === 'normal'
+    label: () => type() === 'windows' && (currentMode.value.mode === 'normal' || desktopAutostartEnabled.value)
       ? t(desktopAutostartEnabled.value ? 'desktop_autostart.disable' : 'desktop_autostart.enable')
       : t('mode.autostart'),
     icon: 'pi pi-clock',
