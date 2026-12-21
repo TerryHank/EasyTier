@@ -4,6 +4,7 @@
 #[cfg(target_os = "android")]
 mod android_management;
 mod elevate;
+pub mod desktop_autostart;
 
 #[cfg(target_os = "linux")]
 mod linux_tray;
@@ -129,6 +130,24 @@ macro_rules! get_client_manager {
         RwLockReadGuard::try_map(guard, |cm| cm.as_ref())
             .map_err(|_| "RPC connection not initialized".to_string())
     }};
+}
+
+#[tauri::command]
+fn is_desktop_autostart() -> bool {
+    desktop_autostart::is_autostart()
+}
+
+#[tauri::command]
+async fn get_desktop_autostart_enabled() -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(|| desktop_autostart::configure("get"))
+        .await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn set_desktop_autostart_enabled(enabled: bool) -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        desktop_autostart::configure(if enabled { "enable" } else { "disable" })
+    }).await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -758,7 +777,10 @@ fn check_sudo() -> bool {
     let is_elevated = elevate::Command::is_elevated();
     if !is_elevated {
         let exe_path = get_exe_path();
-        let stdcmd = std::process::Command::new(&exe_path);
+        let mut stdcmd = std::process::Command::new(&exe_path);
+        if desktop_autostart::is_autostart() {
+            stdcmd.arg(desktop_autostart::AUTOSTART_ARG);
+        }
         elevate::Command::new(stdcmd)
             .output()
             .expect("Failed to run elevated command");
@@ -1041,13 +1063,14 @@ pub fn run_gui() -> std::process::ExitCode {
         // The user-session tray already enforces a single GUI instance.
         // Its elevated child must not compete for the same D-Bus name.
         if !uses_user_tray() {
-            builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-                app.webview_windows()
-                    .values()
-                    .next()
-                    .expect("Sorry, no window found")
-                    .set_focus()
-                    .expect("Can't Bring Window to Focus");
+            builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+                if args.iter().any(|arg| arg == desktop_autostart::AUTOSTART_ARG) {
+                    return;
+                }
+                if let Some(window) = app.webview_windows().values().next() {
+                    let _ = window.show();
+                    let _ = window.set_focus();
+                }
             }));
         }
     }
@@ -1060,6 +1083,14 @@ pub fn run_gui() -> std::process::ExitCode {
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_vpnservice::init());
+
+    let mut context = tauri::generate_context!();
+    if desktop_autostart::is_autostart() {
+        for window in &mut context.config_mut().app.windows {
+            window.visible = false;
+            window.focus = false;
+        }
+    }
 
     let app = builder
         .setup(|app| {
@@ -1128,6 +1159,9 @@ pub fn run_gui() -> std::process::ExitCode {
             set_tun_fd,
             get_mobile_tun_config,
             easytier_version,
+            is_desktop_autostart,
+            get_desktop_autostart_enabled,
+            set_desktop_autostart_enabled,
             set_dock_visibility,
             list_network_instance_ids,
             remove_network_instance,
@@ -1159,7 +1193,7 @@ pub fn run_gui() -> std::process::ExitCode {
             }
             _ => {}
         })
-        .build(tauri::generate_context!())
+        .build(context)
         .unwrap();
 
     app.run(|_app, _event| {

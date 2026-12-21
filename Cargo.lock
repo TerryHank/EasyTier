@@ -2955,7 +2955,7 @@ dependencies = [
 
 [[package]]
 name = "easytier-gui"
-version = "2.7.1"
+version = "2.7.1-autostart.1"
 dependencies = [
  "anyhow",
  "async-trait",

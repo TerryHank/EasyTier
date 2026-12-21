@@ -30,6 +30,11 @@ import {
   saveVpnTileStoppedInstanceIds,
 } from '~/composables/config'
 import ModeSwitcher from '~/components/ModeSwitcher.vue'
+import {
+  isDesktopAutostart, getDesktopAutostartEnabled, setDesktopAutostartEnabled,
+  rememberNetworkState, restoreRememberedNetworks,
+} from '~/composables/desktop_autostart'
+import { parseStoredConfigs } from '~/composables/backend'
 import { getEasytierVersion, getServiceStatus, getManagementStatus } from '~/composables/backend'
 import { managementWarningDetails, type OperationOutcome } from '~/composables/management_status'
 
@@ -47,6 +52,27 @@ const configServerDialogVisible = ref(false)
 const configServerConnected = ref(false)
 
 const showAutostartHint = ref(false)
+const desktopAutostartEnabled = ref(false)
+const desktopAutostartSaving = ref(false)
+
+async function toggleDesktopAutostart() {
+  if (desktopAutostartSaving.value) return
+  desktopAutostartSaving.value = true
+  try {
+    const enabled = !desktopAutostartEnabled.value
+    if (enabled) {
+      const running = await remoteClient.value.list_network_instance_ids()
+      for (const id of running.running_inst_ids.map(Utils.UuidToStr))
+        rememberNetworkState(id, true)
+    }
+    desktopAutostartEnabled.value = await setDesktopAutostartEnabled(enabled)
+    toast.add({ severity: 'success', detail: t(enabled ? 'desktop_autostart.enabled' : 'desktop_autostart.disabled'), life: 6000 })
+  } catch (error) {
+    toast.add({ severity: 'error', detail: String(error), life: 10000 })
+  } finally {
+    desktopAutostartSaving.value = false
+  }
+}
 
 async function openModeDialog() {
   editingMode.value = JSON.parse(JSON.stringify(currentMode.value))
@@ -55,6 +81,10 @@ async function openModeDialog() {
 }
 
 async function openAutostartDialog() {
+  if (type() === 'windows' && currentMode.value.mode === 'normal') {
+    await toggleDesktopAutostart()
+    return
+  }
   editingMode.value = JSON.parse(JSON.stringify(currentMode.value))
   editingMode.value.mode = 'service'
   showAutostartHint.value = true
@@ -271,6 +301,26 @@ onMounted(async () => {
     return
   }
 
+  if (type() === 'windows') {
+    try {
+      await restoreRememberedNetworks(
+        await isDesktopAutostart(), currentMode.value.mode,
+        parseStoredConfigs(localStorage.getItem('networkList')).map(item => item.config.instance_id),
+        async (id) => {
+          const outcome = await updateNetworkConfigState(id, false)
+          if (!outcome.runtime_applied) throw new Error('The network could not be started')
+        },
+        (id, error) => {
+          console.error('Could not restore an autostart network', id, error)
+          toast.add({ severity: 'error', summary: t('desktop_autostart.failed'), detail: String(error), life: 10000 })
+        },
+      )
+      desktopAutostartEnabled.value = await getDesktopAutostartEnabled()
+    } catch (error) {
+      toast.add({ severity: 'error', summary: t('desktop_autostart.failed'), detail: String(error), life: 10000 })
+    }
+  }
+
   if (type() === 'android') {
     setMobileVpnTileActionHandler(handleMobileVpnTileAction)
     cleanupFns.push(() => setMobileVpnTileActionHandler())
@@ -461,7 +511,9 @@ const setting_menu_items: Ref<MenuItem[]> = ref([
     visible: () => type() !== 'android',
   },
   {
-    label: () => t('mode.autostart'),
+    label: () => type() === 'windows' && currentMode.value.mode === 'normal'
+      ? t(desktopAutostartEnabled.value ? 'desktop_autostart.disable' : 'desktop_autostart.enable')
+      : t('mode.autostart'),
     icon: 'pi pi-clock',
     command: openAutostartDialog,
     visible: () => type() !== 'android',

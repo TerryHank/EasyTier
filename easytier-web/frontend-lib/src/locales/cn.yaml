@@ -833,3 +833,10 @@ disable_relay_data: 不转发数据
 disable_relay_data_help: 不转发其他节点的数据包，本节点不承载自身以外的流量。
 prefer_peer_relay: 优先凭证节点转发
 prefer_peer_relay_help: 优先通过已经转发到目标节点的凭证节点转发，而不是为同一目标再通告一条直连路径。
+
+desktop_autostart:
+  enable: 开机静默启动并自动组网
+  disable: 关闭开机静默启动与自动组网
+  enabled: 已开启。登录 Windows 后将后台启动，并恢复上次启用的网络；请先运行一次要自动启动的网络。
+  disabled: 已关闭开机静默启动与自动组网。
+  failed: 自动启动设置或网络恢复失败

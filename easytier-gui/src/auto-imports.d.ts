@@ -32,6 +32,7 @@ declare global {
   const getConfig: typeof import('./composables/backend')['getConfig']
   const getCurrentInstance: typeof import('vue')['getCurrentInstance']
   const getCurrentScope: typeof import('vue')['getCurrentScope']
+  const getDesktopAutostartEnabled: typeof import('./composables/desktop_autostart')['getDesktopAutostartEnabled']
   const getEasytierVersion: typeof import('./composables/backend')['getEasytierVersion']
   const getManagementStatus: typeof import('./composables/backend')['getManagementStatus']
   const getMobileTunConfig: typeof import('./composables/backend')['getMobileTunConfig']
@@ -46,6 +47,7 @@ declare global {
   const initWebClient: typeof import('./composables/backend')['initWebClient']
   const inject: typeof import('vue')['inject']
   const isClientRunning: typeof import('./composables/backend')['isClientRunning']
+  const isDesktopAutostart: typeof import('./composables/desktop_autostart')['isDesktopAutostart']
   const isProxy: typeof import('vue')['isProxy']
   const isReactive: typeof import('vue')['isReactive']
   const isReadonly: typeof import('vue')['isReadonly']
@@ -91,8 +93,12 @@ declare global {
   const reactive: typeof import('vue')['reactive']
   const readonly: typeof import('vue')['readonly']
   const ref: typeof import('vue')['ref']
+  const rememberNetworkState: typeof import('./composables/desktop_autostart')['rememberNetworkState']
+  const rememberedNetworkIds: typeof import('./composables/desktop_autostart')['rememberedNetworkIds']
+  const rememberedNetworksKey: typeof import('./composables/desktop_autostart')['rememberedNetworksKey']
   const removeVpnPortalClient: typeof import('./composables/backend')['removeVpnPortalClient']
   const resolveComponent: typeof import('vue')['resolveComponent']
+  const restoreRememberedNetworks: typeof import('./composables/desktop_autostart')['restoreRememberedNetworks']
   const runNetworkInstance: typeof import('./composables/backend')['runNetworkInstance']
   const saveAndroidPreferences: typeof import('./composables/android_management')['saveAndroidPreferences']
   const saveLastNetworkInstanceId: typeof import('./composables/config')['saveLastNetworkInstanceId']
@@ -101,6 +107,7 @@ declare global {
   const saveVpnTileStoppedInstanceIds: typeof import('./composables/config')['saveVpnTileStoppedInstanceIds']
   const sendConfigs: typeof import('./composables/backend')['sendConfigs']
   const setActivePinia: typeof import('pinia')['setActivePinia']
+  const setDesktopAutostartEnabled: typeof import('./composables/desktop_autostart')['setDesktopAutostartEnabled']
   const setLoggingLevel: typeof import('./composables/backend')['setLoggingLevel']
   const setMapStoreSuffix: typeof import('pinia')['setMapStoreSuffix']
   const setMobileVpnErrorHandler: typeof import('./composables/mobile_vpn')['setMobileVpnErrorHandler']
@@ -178,6 +185,7 @@ declare module 'vue' {
     readonly getConfig: UnwrapRef<typeof import('./composables/backend')['getConfig']>
     readonly getCurrentInstance: UnwrapRef<typeof import('vue')['getCurrentInstance']>
     readonly getCurrentScope: UnwrapRef<typeof import('vue')['getCurrentScope']>
+    readonly getDesktopAutostartEnabled: UnwrapRef<typeof import('./composables/desktop_autostart')['getDesktopAutostartEnabled']>
     readonly getEasytierVersion: UnwrapRef<typeof import('./composables/backend')['getEasytierVersion']>
     readonly getManagementStatus: UnwrapRef<typeof import('./composables/backend')['getManagementStatus']>
     readonly getMobileTunConfig: UnwrapRef<typeof import('./composables/backend')['getMobileTunConfig']>
@@ -192,6 +200,7 @@ declare module 'vue' {
     readonly initWebClient: UnwrapRef<typeof import('./composables/backend')['initWebClient']>
     readonly inject: UnwrapRef<typeof import('vue')['inject']>
     readonly isClientRunning: UnwrapRef<typeof import('./composables/backend')['isClientRunning']>
+    readonly isDesktopAutostart: UnwrapRef<typeof import('./composables/desktop_autostart')['isDesktopAutostart']>
     readonly isProxy: UnwrapRef<typeof import('vue')['isProxy']>
     readonly isReactive: UnwrapRef<typeof import('vue')['isReactive']>
     readonly isReadonly: UnwrapRef<typeof import('vue')['isReadonly']>
@@ -237,8 +246,12 @@ declare module 'vue' {
     readonly reactive: UnwrapRef<typeof import('vue')['reactive']>
     readonly readonly: UnwrapRef<typeof import('vue')['readonly']>
     readonly ref: UnwrapRef<typeof import('vue')['ref']>
+    readonly rememberNetworkState: UnwrapRef<typeof import('./composables/desktop_autostart')['rememberNetworkState']>
+    readonly rememberedNetworkIds: UnwrapRef<typeof import('./composables/desktop_autostart')['rememberedNetworkIds']>
+    readonly rememberedNetworksKey: UnwrapRef<typeof import('./composables/desktop_autostart')['rememberedNetworksKey']>
     readonly removeVpnPortalClient: UnwrapRef<typeof import('./composables/backend')['removeVpnPortalClient']>
     readonly resolveComponent: UnwrapRef<typeof import('vue')['resolveComponent']>
+    readonly restoreRememberedNetworks: UnwrapRef<typeof import('./composables/desktop_autostart')['restoreRememberedNetworks']>
     readonly runNetworkInstance: UnwrapRef<typeof import('./composables/backend')['runNetworkInstance']>
     readonly saveAndroidPreferences: UnwrapRef<typeof import('./composables/android_management')['saveAndroidPreferences']>
     readonly saveLastNetworkInstanceId: UnwrapRef<typeof import('./composables/config')['saveLastNetworkInstanceId']>
@@ -247,6 +260,7 @@ declare module 'vue' {
     readonly saveVpnTileStoppedInstanceIds: UnwrapRef<typeof import('./composables/config')['saveVpnTileStoppedInstanceIds']>
     readonly sendConfigs: UnwrapRef<typeof import('./composables/backend')['sendConfigs']>
     readonly setActivePinia: UnwrapRef<typeof import('pinia')['setActivePinia']>
+    readonly setDesktopAutostartEnabled: UnwrapRef<typeof import('./composables/desktop_autostart')['setDesktopAutostartEnabled']>
     readonly setLoggingLevel: UnwrapRef<typeof import('./composables/backend')['setLoggingLevel']>
     readonly setMapStoreSuffix: UnwrapRef<typeof import('pinia')['setMapStoreSuffix']>
     readonly setMobileVpnErrorHandler: UnwrapRef<typeof import('./composables/mobile_vpn')['setMobileVpnErrorHandler']>
