@@ -2,11 +2,12 @@ name: Windows silent autostart
 
 on:
   push:
-    branches: [autostart]
+    branches: [autostart, autostart-build-monitor]
   workflow_dispatch:
 
 permissions:
   contents: read
+  checks: write
 
 concurrency:
   group: windows-autostart-${{ github.ref }}
@@ -18,6 +19,8 @@ jobs:
     timeout-minutes: 90
     env:
       CARGO_TERM_COLOR: always
+      CARGO_PROFILE_RELEASE_LTO: thin
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: 16
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -63,7 +66,10 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Get-ChildItem easytier/third_party/x86_64 -File | Where-Object Extension -in '.dll','.sys' | Copy-Item -Destination easytier-gui/src-tauri
       - name: Build Windows GUI and installer
-        run: pnpm --dir easytier-gui exec tauri build --target x86_64-pc-windows-msvc --bundles nsis --ci -- --locked
+        shell: pwsh
+        env:
+          GH_PROGRESS_TOKEN: ${{ github.token }}
+        run: ./.github/scripts/build-windows-autostart.ps1
       - name: Test actual GUI startup and network restoration
         run: node .github/scripts/test-gui-autostart.mjs target/x86_64-pc-windows-msvc/release/easytier-gui.exe
       - name: Package portable build and installer
