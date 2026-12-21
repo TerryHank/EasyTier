@@ -4,10 +4,17 @@ on:
   push:
     branches: [autostart, autostart-build-monitor]
   workflow_dispatch:
+    inputs:
+      reuse_build_run_id:
+        description: 'Reuse a compiled artifact only when application sources are identical'
+        required: false
+        type: string
+        default: ''
 
 permissions:
   contents: read
   checks: write
+  actions: read
 
 concurrency:
   group: windows-autostart-${{ github.ref }}
@@ -23,6 +30,8 @@ jobs:
       CARGO_PROFILE_RELEASE_CODEGEN_UNITS: 16
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v5
         with:
           node-version: 22
@@ -44,6 +53,25 @@ jobs:
         with:
           shared-key: windows-autostart-x64
           cache-on-failure: true
+          cache-workspace-crates: true
+      - name: Verify reused binary matches application sources
+        if: inputs.reuse_build_run_id != ''
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REUSE_RUN: ${{ inputs.reuse_build_run_id }}
+        run: |
+          $built = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:REUSE_RUN" --jq .head_sha
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          git diff --exit-code $built HEAD -- . ':(exclude).github'
+          if ($LASTEXITCODE) { throw 'Application sources changed; a fresh compile is required.' }
+      - uses: actions/download-artifact@v5
+        if: inputs.reuse_build_run_id != ''
+        with:
+          name: easytier-gui-compiled
+          path: target/x86_64-pc-windows-msvc/release
+          run-id: ${{ inputs.reuse_build_run_id }}
+          github-token: ${{ github.token }}
       - name: Install frontend dependencies
         run: pnpm --filter easytier-gui... install --frozen-lockfile
       - name: Desktop network-state regression tests
@@ -66,10 +94,29 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Get-ChildItem easytier/third_party/x86_64 -File | Where-Object Extension -in '.dll','.sys' | Copy-Item -Destination easytier-gui/src-tauri
       - name: Build Windows GUI and installer
+        if: inputs.reuse_build_run_id == ''
         shell: pwsh
         env:
           GH_PROGRESS_TOKEN: ${{ github.token }}
         run: ./.github/scripts/build-windows-autostart.ps1
+      - name: Preserve compiled application for reproducible testing
+        shell: pwsh
+        run: |
+          $build = 'target/x86_64-pc-windows-msvc/release'
+          if ('${{ inputs.reuse_build_run_id }}' -eq '') {
+            @{ source_commit = $env:GITHUB_SHA; lto = 'thin'; codegen_units = 16 } | ConvertTo-Json | Set-Content "$build/build-info.json" -Encoding utf8NoBOM
+          }
+          $info = Get-Content "$build/build-info.json" -Raw | ConvertFrom-Json
+          if ($info.lto -ne 'thin' -or $info.codegen_units -ne 16) { throw 'Unexpected compiler configuration.' }
+          New-Item -ItemType Directory -Force compiled-build/bundle/nsis | Out-Null
+          Copy-Item "$build/easytier-gui.exe","$build/build-info.json" compiled-build
+          Copy-Item "$build/bundle/nsis/*.exe" compiled-build/bundle/nsis
+          Get-ChildItem easytier/third_party/x86_64 -File | Where-Object Extension -in '.dll','.sys' | Copy-Item -Destination compiled-build
+      - uses: actions/upload-artifact@v5
+        with:
+          name: easytier-gui-compiled
+          path: compiled-build/
+          if-no-files-found: error
       - name: Test actual GUI startup and network restoration
         run: node .github/scripts/test-gui-autostart.mjs target/x86_64-pc-windows-msvc/release/easytier-gui.exe
       - name: Package portable build and installer

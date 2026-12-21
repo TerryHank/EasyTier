@@ -74,6 +74,10 @@ async function start(args) {
   socket = new WebSocket(page.webSocketDebuggerUrl)
   socket.addEventListener('message', event => {
     const message = JSON.parse(event.data)
+    if (message.method === 'Runtime.exceptionThrown')
+      output = (output + '\nPAGE ERROR: ' + JSON.stringify(message.params.exceptionDetails)).slice(-16000)
+    if (message.method === 'Runtime.consoleAPICalled' && message.params.type === 'error')
+      output = (output + '\nPAGE CONSOLE: ' + message.params.args.map(arg => arg.value ?? arg.description ?? arg.type).join(' ')).slice(-16000)
     const request = pending.get(message.id)
     if (!request) return
     pending.delete(message.id)
@@ -81,6 +85,7 @@ async function start(args) {
     else request.resolve(message.result)
   })
   await once(socket, 'open')
+  await cdp('Runtime.enable', {})
   await waitFor(async () => {
     if (!await evaluate('typeof window.__TAURI_INTERNALS__?.invoke === "function"')) return false
     return await invoke('list_network_instance_ids')
@@ -90,14 +95,27 @@ async function start(args) {
 }
 
 async function stop() {
-  if (socket) { socket.close(); socket = undefined }
   if (child && child.exitCode === null) {
     const exited = once(child, 'exit')
-    execFileSync('taskkill.exe', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' })
-    await exited
+    if (socket)
+      void invoke('plugin:process|exit', { code: 0 }).catch(() => {})
+    let timeout
+    const clean = await Promise.race([
+      exited.then(() => true),
+      new Promise(resolve => { timeout = setTimeout(() => resolve(false), 10000) }),
+    ])
+    clearTimeout(timeout)
+    if (!clean) {
+      execFileSync('taskkill.exe', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' })
+      await exited
+      throw new Error('GUI did not exit cleanly; profile persistence cannot be validated')
+    }
   }
+  if (socket) { socket.close(); socket = undefined }
+  for (const request of pending.values()) request.reject(new Error('GUI exited'))
+  pending.clear()
   child = undefined
-  await new Promise(resolve => setTimeout(resolve, 1000))
+  await new Promise(resolve => setTimeout(resolve, 2000))
 }
 
 try {
@@ -119,10 +137,18 @@ try {
     assert.equal(config.instance_id, id)
     assert.equal(config.no_tun, true)
     configs.push(config)
+    await invoke('save_network_config', { cfg: config })
   }
-  await evaluate('localStorage.setItem("networkList",' + JSON.stringify(JSON.stringify(configs.map(config => ({ config, source: 'user' })))) + ');'
-    + 'localStorage.setItem("autoStartInstIds",' + JSON.stringify(JSON.stringify(ids)) + ');'
+  await waitFor(async () => await evaluate('JSON.parse(localStorage.getItem("networkList") ?? "[]").length') === 2, 'Saved configurations were not persisted by the GUI')
+  await evaluate('localStorage.setItem("autoStartInstIds",' + JSON.stringify(JSON.stringify(ids)) + ');'
     + 'localStorage.removeItem("desktop_autostart_network_ids");')
+  await stop()
+
+  await start([])
+  assert.equal(await evaluate('JSON.parse(localStorage.getItem("networkList") ?? "[]").length'), 2)
+  assert.deepEqual(await evaluate('JSON.parse(localStorage.getItem("autoStartInstIds"))'), ids)
+  assert.equal((await invoke('list_network_instance_ids')).running_inst_ids.length, 0)
+  console.log('PASS: saved networks and legacy startup preferences survived a clean GUI restart')
   await stop()
 
   await start(['--autostart'])
@@ -143,6 +169,16 @@ try {
   assert.equal(await invoke('plugin:window|is_visible', { label: 'main' }), true)
   assert.equal((await invoke('list_network_instance_ids')).running_inst_ids.length, 0)
   console.log('PASS: manual launch preserves remembered IDs without automatically running networks')
+} catch (error) {
+  if (socket) {
+    try {
+      console.error('FAILURE SNAPSHOT:', await evaluate('JSON.stringify({mode:localStorage.getItem("app_mode"), remembered:localStorage.getItem("desktop_autostart_network_ids"), legacy:localStorage.getItem("autoStartInstIds"), configs:JSON.parse(localStorage.getItem("networkList") ?? "[]").map(x=>({id:(x.config??x).instance_id,no_tun:(x.config??x).no_tun})), page:document.body.innerText})'))
+      console.error('MANAGEMENT SNAPSHOT:', await invoke('get_management_status'))
+      console.error('INSTANCE SNAPSHOT:', await invoke('list_network_instance_ids'))
+    } catch (diagnosticError) { console.error('Snapshot unavailable:', String(diagnosticError)) }
+  }
+  console.error(output)
+  throw error
 } finally {
   if (socket) {
     try { await invoke('set_desktop_autostart_enabled', { enabled: false }) } catch {}
